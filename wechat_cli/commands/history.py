@@ -53,10 +53,11 @@ def history(ctx, chat_name, limit, offset, start_time, end_time, fmt, msg_type, 
 
     names = get_contact_names(app.cache, app.decrypted_dir)
     type_filter = MSG_TYPE_FILTERS[msg_type] if msg_type else None
-    lines, failures = collect_chat_history(
+    lines, failures, structured = collect_chat_history(
         chat_ctx, names, app.display_name_fn,
         start_ts=start_ts, end_ts=end_ts, limit=limit, offset=offset,
         msg_type_filter=type_filter, resolve_media=media, db_dir=app.db_dir,
+        include_structured=True,
     )
 
     if fmt == 'json':
@@ -71,6 +72,7 @@ def history(ctx, chat_name, limit, offset, start_time, end_time, fmt, msg_type, 
             'end_time': end_time or None,
             'type': msg_type or None,
             'messages': lines,
+            'messages_structured': structured,
             'failures': failures if failures else None,
         }, 'json')
     else:

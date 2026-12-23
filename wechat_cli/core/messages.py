@@ -510,7 +510,7 @@ def _page_ranked_entries(entries, limit, offset):
 
 # ---- 构建行 ----
 
-def _build_history_line(row, ctx, names, id_to_username, display_name_fn, resolve_media=False, db_dir=None):
+def _build_history_entry(row, ctx, names, id_to_username, display_name_fn, resolve_media=False, db_dir=None):
     local_id, local_type, create_time, real_sender_id, content, ct = row
     time_str = datetime.fromtimestamp(create_time).strftime('%Y-%m-%d %H:%M')
     content = decompress_content(content, ct)
@@ -524,8 +524,27 @@ def _build_history_line(row, ctx, names, id_to_username, display_name_fn, resolv
         real_sender_id, sender, ctx['is_group'], ctx['username'], ctx['display_name'], names, id_to_username, display_name_fn
     )
     if sender_label:
-        return create_time, f'[{time_str}] {sender_label}: {text}'
-    return create_time, f'[{time_str}] {text}'
+        line = f'[{time_str}] {sender_label}: {text}'
+    else:
+        line = f'[{time_str}] {text}'
+    sender_id = id_to_username.get(real_sender_id, '')
+    if not sender_id and isinstance(real_sender_id, str):
+        sender_id = real_sender_id
+    record = {
+        'time': time_str,
+        'sender_id': sender_id if isinstance(sender_id, str) else '',
+        'sender': sender_label or '',
+        'content': text,
+    }
+    return create_time, line, record
+
+
+def _build_history_line(row, ctx, names, id_to_username, display_name_fn, resolve_media=False, db_dir=None):
+    create_time, line, _ = _build_history_entry(
+        row, ctx, names, id_to_username, display_name_fn,
+        resolve_media=resolve_media, db_dir=db_dir,
+    )
+    return create_time, line
 
 
 def _build_search_entry(row, ctx, names, id_to_username, display_name_fn, resolve_media=False, db_dir=None):
@@ -552,7 +571,7 @@ def _build_search_entry(row, ctx, names, id_to_username, display_name_fn, resolv
 
 # ---- 聊天记录查询 ----
 
-def collect_chat_history(ctx, names, display_name_fn, start_ts=None, end_ts=None, limit=20, offset=0, msg_type_filter=None, resolve_media=False, db_dir=None):
+def collect_chat_history(ctx, names, display_name_fn, start_ts=None, end_ts=None, limit=20, offset=0, msg_type_filter=None, resolve_media=False, db_dir=None, include_structured=False):
     collected = []
     failures = []
     candidate_limit = _candidate_page_size(limit, offset)
@@ -571,7 +590,7 @@ def collect_chat_history(ctx, names, display_name_fn, start_ts=None, end_ts=None
                     fetch_offset += len(rows)
                     for row in rows:
                         try:
-                            collected.append(_build_history_line(row, table_ctx, names, id_to_username, display_name_fn, resolve_media=resolve_media, db_dir=db_dir))
+                            collected.append(_build_history_entry(row, table_ctx, names, id_to_username, display_name_fn, resolve_media=resolve_media, db_dir=db_dir))
                         except Exception as e:
                             failures.append(f"local_id={row[0]}: {e}")
                         if len(collected) - before >= candidate_limit:
@@ -582,7 +601,10 @@ def collect_chat_history(ctx, names, display_name_fn, start_ts=None, end_ts=None
             failures.append(f"{table_ctx['db_path']}: {e}")
 
     paged = _page_ranked_entries(collected, limit, offset)
-    return [line for _, line in paged], failures
+    lines = [entry[1] for entry in paged]
+    if include_structured:
+        return lines, failures, [entry[2] for entry in paged]
+    return lines, failures
 
 
 # ---- 搜索查询 ----

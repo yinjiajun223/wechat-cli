@@ -227,6 +227,8 @@ wechat-cli history "Alice" --type link     # Only links
 wechat-cli history "Alice" --format text
 ```
 
+JSON history responses keep the existing `messages` text array and also include `messages_structured`. Each structured item has `time`, `sender_id`, `sender`, and `content`. `sender_id` is the username resolved from the local `Name2Id` table and is empty when the local mapping is unavailable.
+
 **Options:** `--limit`, `--offset`, `--start-time`, `--end-time`, `--type`, `--format`
 
 ### `search` — Search Messages

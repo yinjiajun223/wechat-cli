@@ -225,6 +225,8 @@ wechat-cli history "张三" --type link      # 只看链接
 wechat-cli history "张三" --format text
 ```
 
+JSON 历史记录会保留原有的 `messages` 文本数组，并新增 `messages_structured`。结构化消息包含 `time`、`sender_id`、`sender` 和 `content`。`sender_id` 使用本地 `Name2Id` 表解析出的 username，无法映射时为空。
+
 **选项：** `--limit`、`--offset`、`--start-time`、`--end-time`、`--type`、`--format`
 
 ### `search` — 搜索消息
