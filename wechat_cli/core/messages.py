@@ -267,6 +267,18 @@ def _resolve_media_path(db_dir, content, local_type, create_time_ts, chat_userna
                                     return os.path.join(file_dir, f), True
         return None, False
 
+    def media_identifiers(xml_content):
+        root = _parse_xml_root(xml_content)
+        if root is None:
+            return []
+        values = []
+        for node in root.iter():
+            for attr in ('md5', 'cdnthumbmd5', 'cdnbigimgmd5', 'fileid'):
+                value = (node.attrib.get(attr) or '').strip()
+                if value and value not in values:
+                    values.append(value)
+        return values
+
     # 图片消息 (type 3): msg/attach/<hash>/YYYY-MM/Img/*.dat
     # 视频/语音消息: msg/video/YYYY-MM/ 或 msg/attach/
     if base_type in (3, 34, 43):
@@ -296,9 +308,14 @@ def _resolve_media_path(db_dir, content, local_type, create_time_ts, chat_userna
             if os.path.isdir(sub):
                 files = [f for f in os.listdir(sub) if not f.endswith("_h.dat")]
                 if files:
-                    # 返回目录路径（具体是哪个文件无法从 XML 精确匹配）
-                    sample = files[0]
-                    return os.path.join(sub, sample), True
+                    identifiers = media_identifiers(content)
+                    for identifier in identifiers:
+                        for filename in files:
+                            stem = os.path.splitext(filename)[0]
+                            if stem.lower() == identifier.lower() or filename.lower() == identifier.lower():
+                                return os.path.join(sub, filename), True
+                    if len(files) == 1:
+                        return os.path.join(sub, files[0]), True
 
         # 视频：也检查 msg/video/
         if base_type == 43:
@@ -516,6 +533,16 @@ def _build_history_entry(row, ctx, names, id_to_username, display_name_fn, resol
     content = decompress_content(content, ct)
     if content is None:
         content = '(无法解压)'
+    media_path = None
+    if resolve_media and db_dir:
+        try:
+            candidate, exists = _resolve_media_path(
+                db_dir, content, local_type, create_time, ctx['username']
+            )
+            if exists:
+                media_path = candidate
+        except Exception:
+            media_path = None
     sender, text = _format_message_text(
         local_id, local_type, content, ctx['is_group'], ctx['username'], ctx['display_name'], names, display_name_fn,
         db_dir=db_dir, create_time_ts=create_time, resolve_media=resolve_media,
@@ -536,6 +563,8 @@ def _build_history_entry(row, ctx, names, id_to_username, display_name_fn, resol
         'sender': sender_label or '',
         'content': text,
     }
+    if resolve_media:
+        record['media_path'] = media_path or ''
     return create_time, line, record
 
 
